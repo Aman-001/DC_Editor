@@ -6,6 +6,7 @@
 -- ========================================
 -- DROP EXISTING TABLES (if migrating from v1.0)
 -- ========================================
+DROP TABLE IF EXISTS collab_refresh_tokens CASCADE;
 DROP TABLE IF EXISTS collab_project_settings CASCADE;
 DROP TABLE IF EXISTS collab_user_settings CASCADE;
 DROP TABLE IF EXISTS collab_activity_feed CASCADE;
@@ -36,9 +37,9 @@ BEGIN;
 
 CREATE TABLE collab_users (
   id TEXT PRIMARY KEY,
-  clerk_id TEXT UNIQUE NOT NULL,
   email TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
   avatar_url TEXT,
   bio TEXT,
   pronouns TEXT,
@@ -50,12 +51,15 @@ CREATE TABLE collab_users (
   linkedin_url TEXT,
   portfolio_url TEXT,
   skills TEXT,
+  github_username TEXT,
+  github_access_token TEXT,
+  github_token_scope TEXT,
+  github_connected_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_active_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX idx_collab_users_clerk_id ON collab_users (clerk_id);
 CREATE INDEX idx_collab_users_email ON collab_users (email);
 CREATE INDEX idx_collab_users_last_active ON collab_users (last_active_at DESC);
 
@@ -124,7 +128,7 @@ CREATE TABLE collab_folders (
   parent_folder_id TEXT REFERENCES collab_folders(id) ON DELETE CASCADE,
   folder_name TEXT NOT NULL,
   folder_path TEXT NOT NULL,
-  created_by TEXT NOT NULL REFERENCES collab_users(id) ON DELETE SET NULL,
+  created_by TEXT REFERENCES collab_users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (project_id, folder_path)
@@ -142,7 +146,7 @@ CREATE TABLE collab_files (
   file_path TEXT NOT NULL,
   language TEXT NOT NULL DEFAULT 'plaintext',
   size_bytes INTEGER NOT NULL DEFAULT 0,
-  created_by TEXT NOT NULL REFERENCES collab_users(id) ON DELETE SET NULL,
+  created_by TEXT REFERENCES collab_users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (project_id, file_path)
@@ -176,7 +180,7 @@ CREATE TABLE collab_file_versions (
   blob_url TEXT,
   cloudinary_public_id TEXT,
   size_bytes INTEGER NOT NULL,
-  changed_by TEXT NOT NULL REFERENCES collab_users(id) ON DELETE SET NULL,
+  changed_by TEXT REFERENCES collab_users(id) ON DELETE CASCADE,
   changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   change_message TEXT,
   UNIQUE (file_id, version_number)
@@ -323,7 +327,7 @@ CREATE TABLE collab_invites (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES collab_projects(id) ON DELETE CASCADE,
   invite_code TEXT UNIQUE NOT NULL,
-  invited_by TEXT NOT NULL REFERENCES collab_users(id) ON DELETE SET NULL,
+  invited_by TEXT REFERENCES collab_users(id) ON DELETE CASCADE,
   role_id TEXT NOT NULL DEFAULT 'viewer' REFERENCES collab_roles(id) ON DELETE RESTRICT,
   invited_email TEXT,
   uses_allowed INTEGER DEFAULT -1, -- -1 for unlimited
@@ -343,7 +347,7 @@ CREATE INDEX idx_collab_invites_expires ON collab_invites (expires_at DESC);
 CREATE TABLE collab_audit_log (
   id TEXT PRIMARY KEY,
   project_id TEXT REFERENCES collab_projects(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES collab_users(id) ON DELETE SET NULL,
+  user_id TEXT REFERENCES collab_users(id) ON DELETE CASCADE,
   action_type TEXT NOT NULL, -- file_created, file_edited, file_deleted, member_added, execution_ran, etc
   resource_type TEXT NOT NULL, -- file, project, member, etc
   resource_id TEXT,
@@ -411,5 +415,20 @@ CREATE TABLE collab_project_settings (
 );
 
 CREATE INDEX idx_collab_project_settings_project ON collab_project_settings (project_id);
+
+-- ========================================
+-- AUTHENTICATION TABLES
+-- ========================================
+CREATE TABLE collab_refresh_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES collab_users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_collab_refresh_tokens_user ON collab_refresh_tokens (user_id);
+CREATE INDEX idx_collab_refresh_tokens_expires ON collab_refresh_tokens (expires_at);
 
 COMMIT;

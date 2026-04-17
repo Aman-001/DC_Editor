@@ -146,7 +146,7 @@ const { content } = await response.json()
 
 ```
 GET /api/projects/:projectId/files/:fileId/content
-Authorization: Bearer {clerk_token}
+Authorization: Bearer {jwt_token}
 
 Response:
 {
